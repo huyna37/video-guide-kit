@@ -92,14 +92,11 @@ for i,(c,n,a,b,t) in enumerate(rows):
  title=chap[c-1]
  portrait=n in cfg['portrait']
  caption=wrap(t,52)
- subs.append(f'{i+1}\n{stamp(start+lead-.08)} --> {stamp(stop-.10)}\n{caption}\n\n')
- label(start+lead-.08,stop-.10,r'\pos(960,1005)\fad(75,80)\fs48',caption)
  if str(i) in breaks:
   at=t.index(breaks[str(i)])+len(breaks[str(i)])
   caption=t[:at]+'\n'+t[at:].strip()
-  subs[-1]=f'{i+1}\n{stamp(start+lead-.08)} --> {stamp(stop-.10)}\n{caption}\n\n'
-  ass=ass.rsplit('Dialogue:',1)[0]
-  label(start+lead-.08,stop-.10,r'\pos(960,1005)\fad(75,80)\fs48',caption)
+ subs.append(f'{i+1}\n{stamp(start+lead-.08)} --> {stamp(stop-.10)}\n{caption}\n\n')
+ label(start+lead-.08,stop-.10,r'\pos(960,1005)\fad(75,80)\fs48',caption)
  if n=='0' or str(i) in cfg.get('cards',{}):
   card(i,title,t)
   head,main,detail=cfg['opening' if i==0 else 'closing'] if n=='0' else cfg['cards'][str(i)]
@@ -113,7 +110,13 @@ for i,(c,n,a,b,t) in enumerate(rows):
   label(start,stop,r'\an4\pos(165,436)\fs85\b1',main)
   label(start,stop,r'\an4\pos(170,563)\fs44',detail)
  if first and i:
-  label(start,start+min(3.7,length),r'\an4\move(65,82,106,82,0,350)\fs40\b1\bord13\3c&H30200B&\fad(160,300)',f'{c:02}   /   {title}')
+  heading=f'{c:02}   /   {title}'
+  width=round(ImageFont.truetype('segoeuib.ttf',38).getlength(heading))+56
+  fx=r'\fad(160,300)'
+  until=start+min(3.7,length)
+  label(start,until,fx+r'\an7\move(80,45,128,45,0,350)\p1\c&H311B09&',f'm 0 0 l {width} 0 {width} 74 0 74')
+  label(start,until,fx+r'\an7\move(80,45,128,45,0,350)\p1'+mint,'m 0 0 l 8 0 8 74 0 74')
+  label(start,until,fx+r'\an4\move(106,82,154,82,0,350)\fs44\b1',heading)
  events.append((start,stop))
  pieces.append((i,n,a,b,frames,portrait,first,last))
 audio.close()
@@ -147,10 +150,12 @@ for i,n,a,b,frames,portrait,first,last in pieces:
  vf+=f',setpts=PTS+{events[i][0]:.8f}/TB,ass=film.ass,setpts=PTS-STARTPTS'
  name=f'part{i:03}.mp4'
  paths.append("file '"+name+"'")
- key=hashlib.sha256((str(args)+vf+str(frames)+ass).encode()).hexdigest()
+ source_stamp=Path(args[-1]).stat().st_mtime_ns
+ key=hashlib.sha256((str(args)+vf+str(frames)+ass+str(source_stamp)+str(enc)).encode()).hexdigest()
  marker=Path(name+'.key')
  if not marker.exists() or marker.read_text()!=key or not Path(name).exists():
-  run(*args,'-map','0:v:0','-an','-vf',vf,'-frames:v',frames,'-r',30,*enc,name)
+  run(*args,'-map','0:v:0','-an','-vf',vf,'-frames:v',frames,'-r',30,*enc,'pending.mp4')
+  Path('pending.mp4').replace(name)
   marker.write_text(key)
  print(i+1,len(rows),flush=True)
 Path('concat.txt').write_text('\n'.join(paths))
