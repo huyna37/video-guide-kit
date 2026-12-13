@@ -1,0 +1,7 @@
+#Giới thiệu
+0 0 0|Trong video này, chúng ta sẽ tạo và lưu một danh sách.
+screen 0 5|Đầu tiên, mở biểu mẫu và nhập tên sản phẩm.
+#Kiểm tra và lưu
+phone 1 6|Kiểm tra lại tên và số lượng trên điện thoại.
+screen 6 11|Chọn Lưu và chờ thông báo xác nhận.
+0 0 0|Anh chị đã hoàn thành các bước tạo danh sách.

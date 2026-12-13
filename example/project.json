@@ -1,0 +1,26 @@
+{
+  "source": "source/demo",
+  "pattern": "{id}.mp4",
+  "slug": "demo-full-hd",
+  "brand": "Hướng dẫn thực hành",
+  "voice": "Thái Sơn",
+  "pronunciation": {
+    "RFID": "rờ ép ai đi"
+  },
+  "opening": [
+    "HƯỚNG DẪN",
+    "Lập danh sách",
+    "Từ nhập liệu đến lưu kết quả"
+  ],
+  "closing": [
+    "HOÀN THÀNH",
+    "Đã lưu danh sách",
+    "Kiểm tra dữ liệu trước khi thoát"
+  ],
+  "portrait": {
+    "phone": [
+      "Kiểm tra",
+      "Đối chiếu tên và số lượng."
+    ]
+  }
+}
