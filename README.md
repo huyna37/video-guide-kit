@@ -33,3 +33,27 @@ Lần đầu cần mạng để tải model VieNeu vào tools/voice-tts/model-ca
 - breaks.json tùy chọn, ví dụ {"1":"biểu mẫu"} xuống dòng ngay sau cụm này trong phụ đề thứ hai. Giữ cụm có nghĩa và tối đa hai dòng.
 - Cảnh co giãn theo độ dài lời. Chỉnh mốc để lời trùng thao tác trước khi xuất chính thức. Nếu thay video cùng tên, dùng thư mục dựng mới để tránh dùng nhầm cảnh lưu tạm.
 - Mã chỉ dựng trên máy, không cần tài khoản CapCut. Repo không chứa bản ghi, trọng số, môi trường Python hay dữ liệu dự án riêng.
+
+## Căn lời và kiểm tra bản xuất
+
+- Chọn voice trong project.json. Ví dụ dùng Quốc Tuấn. Có thể dùng Xuân Vĩnh hoặc Hải Đăng. Khi đổi giọng, lời, seed hoặc temperature, chạy lại narrate.py trước render.py để cập nhật âm thanh.
+- timing dùng số thứ tự cảnh từ 0. lead là số giây hình chạy trước khi bắt đầu lời. tail là thời gian tối thiểu giữ hình sau lời. Mặc định lead là 0,65 giây ở đầu chương và 0,46 giây ở các cảnh sau. Ví dụ cảnh thứ hai trong project.json đợi 0,72 giây. Khi thao tác còn lệch, sửa giây đầu và cuối của cảnh trong timeline.txt.
+- Cảnh ngang phủ kín khung. Đặt logo thành đường dẫn PNG tính từ gốc repo để hiện ở góc trên phải, hoặc để null. Với cảnh dọc, đặt portrait_background thành đường dẫn ảnh minh họa cho phần bên trái nếu có. Ảnh này được cắt giữa cho vừa khung 1312 × 1080. Nếu bỏ trống, bên trái hiển thị hướng dẫn bằng chữ.
+- Sau khi dựng, chạy lệnh dưới đây để đối chiếu số khung hình, chương, SRT và khoảng dành cho lời trong narration.wav. Vẫn cần xem video để kiểm tra phát âm và thời điểm tay bấm.
+
+~~~powershell
+.venv/Scripts/python.exe -X utf8 check.py output/demo
+~~~
+
+## Xuất thêm một giọng
+
+Dùng thư mục đích mới. variant.py sao chép cấu hình, timeline và cách xuống dòng, dùng chung nguồn và thay tên bản xuất. Bản đầu được giữ nguyên.
+
+~~~powershell
+.venv/Scripts/python.exe -X utf8 variant.py output/demo output/demo-xuan-vinh --voice "Xuân Vĩnh"
+.venv/Scripts/python.exe -X utf8 narrate.py output/demo-xuan-vinh
+.venv/Scripts/python.exe -X utf8 render.py output/demo-xuan-vinh
+.venv/Scripts/python.exe -X utf8 check.py output/demo-xuan-vinh
+~~~
+
+Video mới nằm tại output/demo-xuan-vinh-full-hd.mp4. Khi cần thử nhiều giọng, dùng bản sao timeline ngắn có cùng đoạn thao tác cho mỗi giọng trước khi xuất đầy đủ.

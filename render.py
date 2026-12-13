@@ -8,7 +8,7 @@ if os.name=='nt':
  k.SetPriorityClass(handle,64)
  k.SetProcessAffinityMask(handle,3)
 os.environ.update(OPENBLAS_NUM_THREADS='1',OMP_NUM_THREADS='1')
-from PIL import Image,ImageDraw,ImageFont
+from PIL import Image,ImageDraw,ImageOps
 import numpy as np,soundfile as sf
 base=Path.cwd()
 work=Path(sys.argv[1]).resolve()
@@ -39,7 +39,19 @@ for line in Path('timeline.txt').read_text(encoding='utf-8-sig').splitlines():
   data,t=line.split('|',1)
   n,a,b=data.split()
   rows.append((len(chap),n,float(a),float(b),t))
-# Animated headings and a fixed caption area outside the footage.
+if not rows or not rows[0][0] or len(set(row[0] for row in rows)) != len(chap):
+ raise ValueError('Each chapter needs a title and at least one cue')
+logo_key=''
+if cfg.get('logo'):
+ with Image.open(base/cfg['logo']) as src_logo:
+  logo=ImageOps.contain(src_logo.convert('RGBA'),(240,80))
+  logo.save('overlay.png')
+  logo_key=hashlib.sha256(Path('overlay.png').read_bytes()).hexdigest()
+if cfg.get('portrait_background'):
+ with Image.open(base/cfg['portrait_background']) as background:
+  ImageOps.fit(background.convert('RGB'),(1312,1080)).save('panel.png')
+ panel_key=hashlib.sha256(Path('panel.png').read_bytes()).hexdigest()
+
 ass=r"""[Script Info]
 ScriptType: v4.00+
 PlayResX: 1920
@@ -51,6 +63,7 @@ Style: Main,Segoe UI,49,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,
 [Events]
 Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text
 """
+header=ass
 def label(a,b,style,t):
  global ass
  ass+='Dialogue: 0,'+stamp(a,True)+','+stamp(b,True)+',Main,,0,0,0,,{'+style+'}'+t.replace('\n',r'\N')+'\n'
@@ -73,7 +86,7 @@ def voice(i):
  active=np.flatnonzero(abs(x)>.014*max(abs(x)))
  x=x[max(0,active[0]-4000):active[-1]+6000]
  return x*min(.8/max(abs(x)),.085/x.std())
-cursor=0; pieces=[]; subs=[]; chapters=[]; events=[]
+cursor=0; pieces=[]; subs=[]; chapters=[]; cues=[]
 audio=sf.SoundFile('narration.wav','w',48000,1,subtype='PCM_16')
 for i,(c,n,a,b,t) in enumerate(rows):
  first=i==0 or c!=rows[i-1][0]
@@ -81,8 +94,12 @@ for i,(c,n,a,b,t) in enumerate(rows):
  if first: chapters.append((cursor/30,chap[c-1]))
  x=voice(i)
  speech=len(x)/48000
- lead=.42 if first or n=='0' else .22
- duration=max(speech+lead+(.92 if n=='0' else .46),(b-a)*.82,len(t)/18)
+ timing=cfg.get('timing',{}).get(str(i),{})
+ lead=float(timing.get('lead',.65 if first else .46))
+ tail=float(timing.get('tail',.92 if n=='0' else .46))
+ if not (.08<=lead and .1<=tail) or (n!='0' and not 0<=a<b):
+  raise ValueError(f'Invalid timing at cue {i}')
+ duration=max(speech+lead+tail,(b-a)*.82,len(t)/18)
  frames=math.ceil(duration*30)
  length=frames/30
  start=cursor/30
@@ -91,46 +108,41 @@ for i,(c,n,a,b,t) in enumerate(rows):
  audio.write(np.pad(x,(round(lead*48000),frames*1600-len(x)-round(lead*48000))))
  title=chap[c-1]
  portrait=n in cfg['portrait']
- caption=wrap(t,52)
+ if n=='0' or str(i) in cfg.get('cards',{}):portrait=False
+ ass=header
+ caption=wrap(t,48 if portrait else 52)
  if str(i) in breaks:
   at=t.index(breaks[str(i)])+len(breaks[str(i)])
   caption=t[:at]+'\n'+t[at:].strip()
- subs.append(f'{i+1}\n{stamp(start+lead-.08)} --> {stamp(stop-.10)}\n{caption}\n\n')
- label(start+lead-.08,stop-.10,r'\pos(960,1005)\fad(75,80)\fs48',caption)
+ cap_end=min(stop-.1,start+lead+speech+.38)
+ cues.append(dict(id=i,start_frame=cursor-frames,frames=frames,delay=lead,speech=speech,text=t))
+ subs.append(f'{i+1}\n{stamp(start+lead-.08)} --> {stamp(cap_end)}\n{caption}\n\n')
+ pos=r'\pos(656,948)\fs47' if portrait else r'\pos(960,950)\fs52'
+ label(lead-.08,cap_end-start,pos+r'\b1\bord3.5\3c&H20170E&\shad1\fad(75,80)',caption)
  if n=='0' or str(i) in cfg.get('cards',{}):
   card(i,title,t)
   head,main,detail=cfg['opening' if i==0 else 'closing'] if n=='0' else cfg['cards'][str(i)]
   n='0'
-  label(start,stop,r'\an4\move(88,390,130,390,0,550)\fs38\b1\fad(320,230)'+mint,head)
-  label(start,stop,r'\an4\move(130,521,130,490,50,650)\fs110\b1\fad(430,230)',main)
-  label(start,stop,r'\an4\pos(134,607)\fs49\fad(650,230)',detail)
- elif portrait:
-  main,detail=cfg['portrait'][n]
-  label(start,stop,r'\an4\pos(170,332)\fs36\b1'+mint,cfg['brand'].upper())
-  label(start,stop,r'\an4\pos(165,436)\fs85\b1',main)
-  label(start,stop,r'\an4\pos(170,563)\fs44',detail)
- if first and i:
-  heading=f'{c:02}   /   {title}'
-  width=round(ImageFont.truetype('segoeuib.ttf',38).getlength(heading))+56
-  fx=r'\fad(160,300)'
-  until=start+min(3.7,length)
-  label(start,until,fx+r'\an7\move(80,45,128,45,0,350)\p1\c&H311B09&',f'm 0 0 l {width} 0 {width} 74 0 74')
-  label(start,until,fx+r'\an7\move(80,45,128,45,0,350)\p1'+mint,'m 0 0 l 8 0 8 74 0 74')
-  label(start,until,fx+r'\an4\move(106,82,154,82,0,350)\fs44\b1',heading)
- events.append((start,stop))
- pieces.append((i,n,a,b,frames,portrait,first,last))
+  label(0,length,r'\an4\move(88,390,130,390,0,550)\fs38\b1\fad(320,230)'+mint,head)
+  label(0,length,r'\an4\move(130,521,130,490,50,650)\fs110\b1\fad(430,230)',main)
+  label(0,length,r'\an4\pos(134,607)\fs49\fad(650,230)',detail)
+ else:
+  heading=cfg['portrait'][n][0] if portrait else title
+  style=r'\an7\move(40,42,74,42,0,340)' if first else r'\an7\pos(74,42)'
+  label(0,length,style+r'\fad(180,140)\bord3\3c&H2C1B0B&\shad1\fs46\b1',heading)
+  if portrait and not cfg.get('portrait_background'):
+   label(0,length,r'\an4\pos(140,415)\fs64\b1',heading)
+   label(0,length,r'\an4\pos(142,550)\fs42',wrap(cfg['portrait'][n][1],46))
+ Path(f'cue{i}.ass').write_text(ass,encoding='utf8')
+ pieces.append((i,n,a,b,frames,portrait,first,last,ass))
 audio.close()
+Path('cues.json').write_text(json.dumps(cues,ensure_ascii=False,indent=2),encoding='utf8')
 out.with_suffix('.srt').write_text(''.join(subs),encoding='utf-8-sig')
-for j,(a,title) in enumerate(chapters):
- b=chapters[j+1][0] if j+1<len(chapters) else cursor/30
- label(a,b,r'\an7\pos(0,936)\p1'+mint,f'm 0 0 l {round(1920*(j+1)/len(chapters))} 0 {round(1920*(j+1)/len(chapters))} 5 0 5')
- label(a,b,r'\pos(63,468)\frz90\fs30\b1'+mint,f'{j+1:02}    /    {title.upper()}')
-Path('film.ass').write_text(ass,encoding='utf8')
 Path('chapters.ffmeta').write_text(';FFMETADATA1\n'+''.join(f'[CHAPTER]\nTIMEBASE=1/1000\nSTART={round(a*1000)}\nEND={round((chapters[j+1][0] if j+1<len(chapters) else cursor/30)*1000)}\ntitle={title}\n' for j,(a,title) in enumerate(chapters)),encoding='utf8')
 print('Duration',cursor/30,'seconds',chapters,flush=True)
 enc=['-c:v','libx264','-threads','2','-preset','veryfast','-crf','18','-pix_fmt','yuv420p','-g','60','-bf','0']
 paths=[]
-for i,n,a,b,frames,portrait,first,last in pieces:
+for i,n,a,b,frames,portrait,first,last,ass in pieces:
  duration=frames/30
  if n=='0':
   args=['-loop','1','-framerate','30','-i',f'card{i}.png']
@@ -142,16 +154,24 @@ for i,n,a,b,frames,portrait,first,last in pieces:
    if n==proxy[0] and a>=proxy[1] and b<=proxy[2]:
     file=base/proxy[3];offset=a-proxy[4];break
   args=['-ss',offset,'-t',b-a,'-i',file]
-  pos='1150' if portrait else '128'
-  vf=f'setpts=(PTS-STARTPTS)*{duration/(b-a):.7f},fps=30,scale={526 if portrait else 1664}:936:flags=bicubic,format=yuv420p,pad=1920:1080:{pos}:0:color=0x091B31,setsar=1'
- vf+=',drawbox=x=0:y=936:w=1920:h=144:c=0x091B31:t=fill,tpad=stop_mode=clone:stop_duration=1'
+  vf=f'setpts=(PTS-STARTPTS)*{duration/(b-a):.7f},fps=30,scale={608 if portrait else 1920}:1080:flags=bicubic,format=yuv420p,setsar=1'
+  if portrait:
+   if cfg.get('portrait_background'):
+    vf+=('[right];movie=panel.png,loop=loop=-1:size=1:start=0,fps=30,'
+         'format=yuv420p,setsar=1[left];[left][right]hstack=inputs=2:shortest=1')
+   else:
+    vf+=',pad=1920:1080:1312:0:color=0x091B31'
+ vf+=',tpad=stop_mode=clone:stop_duration=1'
  if first:vf+=',fade=in:d=0.24:color=0x091B31'
  if last:vf+=f',fade=out:st={duration-.25}:d=0.25:color=0x091B31'
- vf+=f',setpts=PTS+{events[i][0]:.8f}/TB,ass=film.ass,setpts=PTS-STARTPTS'
+ vf+=f',ass=cue{i}.ass'
+ if logo_key:
+  vf+='[film];movie=overlay.png[logo];[film][logo]overlay=W-w-44:30:repeatlast=1'
  name=f'part{i:03}.mp4'
  paths.append("file '"+name+"'")
- source_stamp=Path(args[-1]).stat().st_mtime_ns
- key=hashlib.sha256((str(args)+vf+str(frames)+ass+str(source_stamp)+str(enc)).encode()).hexdigest()
+ source_stamp=Path(args[-1]).stat().st_mtime_ns if n!='0' else hashlib.sha256(Path(args[-1]).read_bytes()).hexdigest()
+ assets=logo_key+(panel_key if portrait and cfg.get('portrait_background') else '')
+ key=hashlib.sha256((str(args)+vf+str(frames)+ass+str(source_stamp)+str(enc)+assets).encode()).hexdigest()
  marker=Path(name+'.key')
  if not marker.exists() or marker.read_text()!=key or not Path(name).exists():
   run(*args,'-map','0:v:0','-an','-vf',vf,'-frames:v',frames,'-r',30,*enc,'pending.mp4')

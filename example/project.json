@@ -3,9 +3,13 @@
   "pattern": "{id}.mp4",
   "slug": "demo-full-hd",
   "brand": "Hướng dẫn thực hành",
-  "voice": "Thái Sơn",
+  "voice": "Quốc Tuấn",
   "pronunciation": {
-    "RFID": "rờ ép ai đi"
+    "RFID": "rờ ép ai đi",
+    "SKU": "ét cây diu",
+    "Excel": "éc xeo",
+    "QR": "kiu a",
+    "NFC": "en ép xi"
   },
   "opening": [
     "HƯỚNG DẪN",
@@ -22,5 +26,17 @@
       "Kiểm tra",
       "Đối chiếu tên và số lượng."
     ]
+  },
+  "temperature": 0.65,
+  "seed": 380,
+  "logo": null,
+  "timing": {
+    "1": {
+      "lead": 0.72
+    },
+    "3": {
+      "lead": 0.65,
+      "tail": 0.7
+    }
   }
 }
