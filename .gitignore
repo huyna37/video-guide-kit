@@ -20,3 +20,9 @@
 !/motion.py
 !/.agents/skills/vi-video-motion/
 !/.agents/skills/vi-video-motion/SKILL.md
+!/editing.py
+!/.agents/skills/vi-video-edit/
+!/.agents/skills/vi-video-edit/SKILL.md
+!/sound.py
+!/.agents/skills/vi-video-audio/
+!/.agents/skills/vi-video-audio/SKILL.md

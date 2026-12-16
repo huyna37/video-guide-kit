@@ -1,6 +1,8 @@
 """Render a local, narrated training film. Run from the workspace root."""
 from pathlib import Path
+import editing
 import motion
+import sound
 import os,sys,json,subprocess as sp,math,hashlib
 if os.name=='nt':
  import ctypes
@@ -42,7 +44,9 @@ for line in Path('timeline.txt').read_text(encoding='utf-8-sig').splitlines():
   rows.append((len(chap),n,float(a),float(b),t))
 if not rows or not rows[0][0] or len(set(row[0] for row in rows)) != len(chap):
  raise ValueError('Each chapter needs a title and at least one cue')
+edits=editing.settings(cfg,len(rows))
 effects=motion.settings(cfg,len(rows))
+audio_cfg=sound.settings(cfg,len(rows))
 logo_key=''
 if cfg.get('logo'):
  with Image.open(base/cfg['logo']) as src_logo:
@@ -112,6 +116,8 @@ for i,(c,n,a,b,t) in enumerate(rows):
  portrait=n in cfg['portrait']
  if n=='0' or str(i) in cfg.get('cards',{}):portrait=False
  ass=header
+ edit=edits[i]
+ editing.highlights(label,edit,length,portrait,n=='0' or str(i) in cfg.get('cards',{}),i)
  camera=motion.animate(label,effects.get(str(i)),frames,n=='0' or str(i) in cfg.get('cards',{}),portrait,i)
  caption=wrap(t,48 if portrait else 52)
  if str(i) in breaks:
@@ -121,7 +127,9 @@ for i,(c,n,a,b,t) in enumerate(rows):
  cues.append(dict(id=i,start_frame=cursor-frames,frames=frames,delay=lead,speech=speech,text=t))
  subs.append(f'{i+1}\n{stamp(start+lead-.08)} --> {stamp(cap_end)}\n{caption}\n\n')
  pos=r'\pos(656,948)\fs47' if portrait else r'\pos(960,950)\fs52'
- label(lead-.08,cap_end-start,pos+r'\b1\bord3.5\3c&H20170E&\shad1\fad(75,80)',caption)
+ pos=editing.caption_style(pos,edit.get("caption"),portrait,cap_end-start-lead+.08)
+ text_line=editing.caption_text(caption,edit.get("caption"),cap_end-start-lead+.08)
+ label(lead-.08,cap_end-start,pos+r'\b1\bord3.5\3c&H20170E&\shad1\fad(75,80)',text_line)
  if n=='0' or str(i) in cfg.get('cards',{}):
   card(i,title,t)
   head,main,detail=cfg['opening' if i==0 else 'closing'] if n=='0' else cfg['cards'][str(i)]
@@ -136,8 +144,11 @@ for i,(c,n,a,b,t) in enumerate(rows):
   if portrait and not cfg.get('portrait_background'):
    label(0,length,r'\an4\pos(140,415)\fs64\b1',heading)
    label(0,length,r'\an4\pos(142,550)\fs42',wrap(cfg['portrait'][n][1],46))
+ editing.transition(label,edit.get('transition'),frames,True,lead-.08)
+ editing.transition(label,edits[i+1].get('transition'),frames,False,stop-cap_end)
+ overlays,overlay_key=editing.resolve_overlays(edit,length,work,base,i)
  Path(f'cue{i}.ass').write_text(ass,encoding='utf8')
- pieces.append((i,n,a,b,frames,portrait,first,last,ass,camera))
+ pieces.append((i,n,a,b,frames,portrait,first,last,ass,camera,overlays,overlay_key))
 audio.close()
 Path('cues.json').write_text(json.dumps(cues,ensure_ascii=False,indent=2),encoding='utf8')
 out.with_suffix('.srt').write_text(''.join(subs),encoding='utf-8-sig')
@@ -145,7 +156,7 @@ Path('chapters.ffmeta').write_text(';FFMETADATA1\n'+''.join(f'[CHAPTER]\nTIMEBAS
 print('Duration',cursor/30,'seconds',chapters,flush=True)
 enc=['-c:v','libx264','-threads','2','-preset','veryfast','-crf','18','-pix_fmt','yuv420p','-g','60','-bf','0']
 paths=[]
-for i,n,a,b,frames,portrait,first,last,ass,camera in pieces:
+for i,n,a,b,frames,portrait,first,last,ass,camera,overlays,overlay_key in pieces:
  duration=frames/30
  if n=='0':
   args=['-loop','1','-framerate','30','-i',f'card{i}.png']
@@ -157,7 +168,7 @@ for i,n,a,b,frames,portrait,first,last,ass,camera in pieces:
    if n==proxy[0] and a>=proxy[1] and b<=proxy[2]:
     file=base/proxy[3];offset=a-proxy[4];break
   args=['-ss',offset,'-t',b-a,'-i',file]
-  vf=f'setpts=(PTS-STARTPTS)*{duration/(b-a):.7f},fps=30,scale={608 if portrait else 1920}:1080:flags=bicubic,format=yuv420p,setsar=1'+camera
+  vf=f'setpts=(PTS-STARTPTS)*{duration/(b-a):.7f},fps=30,scale={608 if portrait else 1920}:1080:flags=bicubic,format=yuv420p,setsar=1'+camera+editing.GRADES[edits[i].get('grade','natural')]
   if portrait:
    if cfg.get('portrait_background'):
     vf+=('[right];movie=panel.png,loop=loop=-1:size=1:start=0,fps=30,'
@@ -165,15 +176,19 @@ for i,n,a,b,frames,portrait,first,last,ass,camera in pieces:
    else:
     vf+=',pad=1920:1080:1312:0:color=0x091B31'
  vf+=',tpad=stop_mode=clone:stop_duration=1'
- if first:vf+=',fade=in:d=0.24:color=0x091B31'
- if last:vf+=f',fade=out:st={duration-.25}:d=0.25:color=0x091B31'
+ if first and not edits[i].get("transition"):vf+=',fade=in:d=0.24:color=0x091B31'
+ if last and not edits[i+1].get("transition"):vf+=f',fade=out:st={duration-.25}:d=0.25:color=0x091B31'
+ for k,(ov_path,ov) in enumerate(overlays):
+  ov_src=str(ov_path).replace('\\','/').replace(':','\\:')
+  ox,oy,ow=round(1920*ov['x']),round(1080*ov['y']),round(1920*ov['w'])
+  vf+=f"[base{k}];movie='{ov_src}',scale={ow}:-1[ov{k}];[base{k}][ov{k}]overlay={ox}:{oy}:enable='between(t,{ov['start']},{ov['end']})'"
  vf+=f',ass=cue{i}.ass'
  if logo_key:
   vf+='[film];movie=overlay.png[logo];[film][logo]overlay=W-w-44:30:repeatlast=1'
  name=f'part{i:03}.mp4'
  paths.append("file '"+name+"'")
  source_stamp=Path(args[-1]).stat().st_mtime_ns if n!='0' else hashlib.sha256(Path(args[-1]).read_bytes()).hexdigest()
- assets=logo_key+(panel_key if portrait and cfg.get('portrait_background') else '')
+ assets=logo_key+(panel_key if portrait and cfg.get('portrait_background') else '')+overlay_key
  key=hashlib.sha256((str(args)+vf+str(frames)+ass+str(source_stamp)+str(enc)+assets).encode()).hexdigest()
  marker=Path(name+'.key')
  if not marker.exists() or marker.read_text()!=key or not Path(name).exists():
@@ -182,5 +197,7 @@ for i,n,a,b,frames,portrait,first,last,ass,camera in pieces:
   marker.write_text(key)
  print(i+1,len(rows),flush=True)
 Path('concat.txt').write_text('\n'.join(paths))
-run('-f','concat','-safe',0,'-i','concat.txt','-i','narration.wav','-i','chapters.ffmeta','-map','0:v','-map','1:a','-map_chapters',2,'-c:v','copy','-af','highpass=f=65,loudnorm=I=-16:TP=-1.6:LRA=9','-c:a','aac','-ar',48000,'-b:a','160k','-movflags','+faststart',out.with_suffix('.mp4'))
+audio_file,pre_mixed=sound.build_soundtrack(ff,audio_cfg,cfg,cues,rows,edits,effects,work,base,src)
+af_args=() if pre_mixed else ('-af','highpass=f=65,loudnorm=I=-16:TP=-1.6:LRA=9')
+run('-f','concat','-safe',0,'-i','concat.txt','-i',audio_file,'-i','chapters.ffmeta','-map','0:v','-map','1:a','-map_chapters',2,'-c:v','copy',*af_args,'-c:a','aac','-ar',48000,'-b:a','160k','-movflags','+faststart',out.with_suffix('.mp4'))
 print(out,flush=True)
