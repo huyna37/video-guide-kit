@@ -36,7 +36,7 @@ Lần đầu cần mạng để tải model VieNeu vào tools/voice-tts/model-ca
 
 ## Căn lời và kiểm tra bản xuất
 
-- Chọn voice trong project.json. Ví dụ dùng Quốc Tuấn. Có thể dùng Xuân Vĩnh hoặc Hải Đăng. Khi đổi giọng, lời, seed hoặc temperature, chạy lại narrate.py trước render.py để cập nhật âm thanh.
+- Chọn voice trong project.json. Giọng mặc định là Hải Đăng (nam miền Bắc). Có thể chọn Xuân Vĩnh hoặc Quốc Tuấn cho từng dự án. Khi đổi giọng, lời, seed hoặc temperature, chạy lại narrate.py trước render.py để cập nhật âm thanh.
 - timing dùng số thứ tự cảnh từ 0. lead là số giây hình chạy trước khi bắt đầu lời. tail là thời gian tối thiểu giữ hình sau lời. Mặc định lead là 0,65 giây ở đầu chương và 0,46 giây ở các cảnh sau. Ví dụ cảnh thứ hai trong project.json đợi 0,72 giây. Khi thao tác còn lệch, sửa giây đầu và cuối của cảnh trong timeline.txt.
 - Cảnh ngang phủ kín khung. Đặt logo thành đường dẫn PNG tính từ gốc repo để hiện ở góc trên phải, hoặc để null. Với cảnh dọc, đặt portrait_background thành đường dẫn ảnh minh họa cho phần bên trái nếu có. Ảnh này được cắt giữa cho vừa khung 1312 × 1080. Nếu bỏ trống, bên trái hiển thị hướng dẫn bằng chữ.
 - Sau khi dựng, chạy lệnh dưới đây để đối chiếu số khung hình, chương, SRT và khoảng dành cho lời trong narration.wav. Vẫn cần xem video để kiểm tra phát âm và thời điểm tay bấm.

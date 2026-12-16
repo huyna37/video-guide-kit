@@ -2,3 +2,4 @@ vieneu==3.8.7
 numpy
 soundfile
 Pillow>=10.1
+tokenizers==0.22.2

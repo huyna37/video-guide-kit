@@ -1,5 +1,6 @@
 """Render a local, narrated training film. Run from the workspace root."""
 from pathlib import Path
+import motion
 import os,sys,json,subprocess as sp,math,hashlib
 if os.name=='nt':
  import ctypes
@@ -41,6 +42,7 @@ for line in Path('timeline.txt').read_text(encoding='utf-8-sig').splitlines():
   rows.append((len(chap),n,float(a),float(b),t))
 if not rows or not rows[0][0] or len(set(row[0] for row in rows)) != len(chap):
  raise ValueError('Each chapter needs a title and at least one cue')
+effects=motion.settings(cfg,len(rows))
 logo_key=''
 if cfg.get('logo'):
  with Image.open(base/cfg['logo']) as src_logo:
@@ -110,6 +112,7 @@ for i,(c,n,a,b,t) in enumerate(rows):
  portrait=n in cfg['portrait']
  if n=='0' or str(i) in cfg.get('cards',{}):portrait=False
  ass=header
+ camera=motion.animate(label,effects.get(str(i)),frames,n=='0' or str(i) in cfg.get('cards',{}),portrait,i)
  caption=wrap(t,48 if portrait else 52)
  if str(i) in breaks:
   at=t.index(breaks[str(i)])+len(breaks[str(i)])
@@ -134,7 +137,7 @@ for i,(c,n,a,b,t) in enumerate(rows):
    label(0,length,r'\an4\pos(140,415)\fs64\b1',heading)
    label(0,length,r'\an4\pos(142,550)\fs42',wrap(cfg['portrait'][n][1],46))
  Path(f'cue{i}.ass').write_text(ass,encoding='utf8')
- pieces.append((i,n,a,b,frames,portrait,first,last,ass))
+ pieces.append((i,n,a,b,frames,portrait,first,last,ass,camera))
 audio.close()
 Path('cues.json').write_text(json.dumps(cues,ensure_ascii=False,indent=2),encoding='utf8')
 out.with_suffix('.srt').write_text(''.join(subs),encoding='utf-8-sig')
@@ -142,7 +145,7 @@ Path('chapters.ffmeta').write_text(';FFMETADATA1\n'+''.join(f'[CHAPTER]\nTIMEBAS
 print('Duration',cursor/30,'seconds',chapters,flush=True)
 enc=['-c:v','libx264','-threads','2','-preset','veryfast','-crf','18','-pix_fmt','yuv420p','-g','60','-bf','0']
 paths=[]
-for i,n,a,b,frames,portrait,first,last,ass in pieces:
+for i,n,a,b,frames,portrait,first,last,ass,camera in pieces:
  duration=frames/30
  if n=='0':
   args=['-loop','1','-framerate','30','-i',f'card{i}.png']
@@ -154,7 +157,7 @@ for i,n,a,b,frames,portrait,first,last,ass in pieces:
    if n==proxy[0] and a>=proxy[1] and b<=proxy[2]:
     file=base/proxy[3];offset=a-proxy[4];break
   args=['-ss',offset,'-t',b-a,'-i',file]
-  vf=f'setpts=(PTS-STARTPTS)*{duration/(b-a):.7f},fps=30,scale={608 if portrait else 1920}:1080:flags=bicubic,format=yuv420p,setsar=1'
+  vf=f'setpts=(PTS-STARTPTS)*{duration/(b-a):.7f},fps=30,scale={608 if portrait else 1920}:1080:flags=bicubic,format=yuv420p,setsar=1'+camera
   if portrait:
    if cfg.get('portrait_background'):
     vf+=('[right];movie=panel.png,loop=loop=-1:size=1:start=0,fps=30,'

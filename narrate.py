@@ -11,7 +11,7 @@ import numpy as np
 from vieneu import Vieneu
 p=Path(sys.argv[1]).resolve()
 cfg=json.loads((p/'project.json').read_text(encoding='utf-8-sig'))
-voice=cfg.get('voice','Thái Sơn')
+voice=cfg.get('voice','Hải Đăng')
 temperature=float(cfg.get('temperature',.68))
 seed=int(cfg.get('seed',415))
 tts=Vieneu(backend='onnx')

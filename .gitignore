@@ -17,3 +17,6 @@
 !/.agents/skills/
 !/.agents/skills/vi-video-guide/
 !/.agents/skills/vi-video-guide/SKILL.md
+!/motion.py
+!/.agents/skills/vi-video-motion/
+!/.agents/skills/vi-video-motion/SKILL.md
